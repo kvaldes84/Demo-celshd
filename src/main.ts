@@ -68,7 +68,7 @@ const neck=cylinder(torso,.105,.105,.16,new THREE.Vector3(0,.43,0),skin);
 const head=new THREE.Mesh(new THREE.SphereGeometry(.23,12,10),skin);head.position.set(0,.68,0);head.scale.set(.86,1.15,.9);head.castShadow=true;torso.add(head);
 const hair=new THREE.Mesh(new THREE.SphereGeometry(.235,12,8),dark);hair.position.set(0,.79,-.025);hair.scale.set(.9,.65,.95);hair.castShadow=true;torso.add(hair);
 const eyeMat=new THREE.MeshBasicMaterial({color:'#263b37'});
-for(const x of [-.085,.085]){const eye=new THREE.Mesh(new THREE.SphereGeometry(.018,6,6),eyeMat);eye.position.set(x,.69,.198);torso.add(eye)}
+for(const x of [-.085,.085]){const eye=new THREE.Mesh(new THREE.SphereGeometry(.018,6,6),eyeMat);eye.position.set(x,.69,-.198);torso.add(eye)}
 const arms:THREE.Group[]=[];const legs:THREE.Group[]=[];
 function limb(parent:THREE.Object3D, upperLen:number, lowerLen:number, width:number, material:THREE.Material, x:number, y:number, isArm:boolean){
  const pivot=new THREE.Group();pivot.position.set(x,y,0);parent.add(pivot);
@@ -82,7 +82,7 @@ function limb(parent:THREE.Object3D, upperLen:number, lowerLen:number, width:num
 }
 const lA=limb(torso,.39,.39,.105,shirt,-.38,.29,true),rA=limb(torso,.39,.39,.105,shirt,.38,.29,true);
 arms.push(lA.pivot,rA.pivot);
-const lL=limb(player,.43,.43,.14,pants,-.16,.83,false),rL=limb(player,.43,.43,.14,pants,.16,.83,false);
+const lL=limb(player,.43,.43,.14,pants,-.16,.97,false),rL=limb(player,.43,.43,.14,pants,.16,.97,false);
 legs.push(lL.pivot,rL.pivot);
 const outlineMat=(scale:number)=>new THREE.MeshBasicMaterial({color:'#172b29',side:THREE.BackSide});
 function addOutline(root:THREE.Object3D){

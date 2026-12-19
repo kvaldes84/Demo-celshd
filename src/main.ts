@@ -232,7 +232,7 @@ cylinder(dummy,.17,.22,1.1,new THREE.Vector3(0,.55,0),dummyMat);
 const dHead=new THREE.Mesh(new THREE.SphereGeometry(.23,10,8),dummyMat);dHead.position.y=1.25;dHead.castShadow=true;dummy.add(dHead);
 box(dummy,new THREE.Vector3(.75,.12,.22),new THREE.Vector3(0,.85,0),dummyDark);
 const dummyRing=new THREE.Mesh(new THREE.TorusGeometry(.48,.035,6,24),mat('#d65d3e'));dummyRing.rotation.x=Math.PI/2;dummyRing.position.y=.04;dummy.add(dummyRing);
-addOutline(dummy);
+// Dummy uses the same clean toon silhouette without nested outline geometry.
 
 type Action='IDLE'|'WALK'|'RUN'|'JUMP'|'FALL'|'LAND'|'CROUCH'|'CROUCH WALK'|'PUNCH'|'HIT'|'RECOVERY';
 let action:Action='IDLE', started=false, paused=false, crouch=false, vertical=0, grounded=true, coyote=.12, jumpHeld=0, attackTime=0, combo=0, comboWindow=0, hitFlash=0, landTime=0;

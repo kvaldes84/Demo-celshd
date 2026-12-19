@@ -29,7 +29,7 @@ const sun = new THREE.DirectionalLight('#fff0d0',3.2);
 sun.position.set(-7,12,5); sun.castShadow = true; sun.shadow.mapSize.set(2048,2048);
 sun.shadow.camera.left=-12;sun.shadow.camera.right=12;sun.shadow.camera.top=12;sun.shadow.camera.bottom=-12;sun.shadow.bias=-.0003;scene.add(sun);
 
-function toon(color:string, steps=4){ return new THREE.MeshToonMaterial({color,gradientMap:gradient,roughness:1}); }
+function toon(color:string, steps=4){ return new THREE.MeshToonMaterial({color,gradientMap:gradient}); }
 const gradData = new Uint8Array([0,0,0,255,90,90,90,255,165,165,165,255,255,255,255,255]);
 const gradient = new THREE.DataTexture(gradData,4,1); gradient.format=THREE.RGBAFormat;gradient.minFilter=THREE.NearestFilter;gradient.magFilter=THREE.NearestFilter;gradient.generateMipmaps=false;gradient.needsUpdate=true;
 function mat(color:string){return toon(color)}
@@ -168,7 +168,7 @@ function update(dt:number){
  if(landTime>0)landTime-=dt;
  const speed=Math.hypot(velocity.x,velocity.z);
  if(attackTime<=0){if(!grounded)setAction(vertical>0?'JUMP':'FALL');else if(landTime>0)setAction('LAND');else if(crouch)setAction(speed>.12?'CROUCH WALK':'CROUCH');else setAction(speed>.12?(maxSpeed>4?'RUN':'WALK'):'IDLE')}
- if(speed>.12){const face=Math.atan2(-velocity.x,-velocity.z);player.rotation.y=THREE.MathUtils.lerpAngle(player.rotation.y,face,1-Math.exp(-12*dt))}
+ if(speed>.12){const face=Math.atan2(-velocity.x,-velocity.z);player.rotation.y += Math.atan2(Math.sin(face-player.rotation.y),Math.cos(face-player.rotation.y))*(1-Math.exp(-12*dt))}
  animateCharacter(dt,speed);
  // Smooth follow camera, obstruction-aware distance.
  const desiredYaw=yaw;lookTarget.set(player.position.x,player.position.y+(crouch?1.05:1.48),player.position.z);

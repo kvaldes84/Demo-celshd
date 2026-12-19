@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import './style.css';
 
 const SIZE = 15.24, HALF = SIZE / 2, FLOOR = 0;
@@ -246,6 +247,60 @@ ellipsoid(torso,new THREE.Vector3(.075,.065,.016),new THREE.Vector3(0,-.37,-.286
 // Keep the model clean: no nested per-part outline duplicates. Toon lighting provides the
 // cel-shaded read; silhouette is defined by the coherent body volumes and strong value blocks.
 const FOOT_OFFSET = .055; // sole clearance derived from the lowest boot geometry\nplayer.position.set(0,FOOT_OFFSET,2.4);
+const proceduralPlayerParts=[...player.children];
+let externalMixer:THREE.AnimationMixer|null=null;
+let externalClips:THREE.AnimationClip[]=[];
+let activeExternalClip:THREE.AnimationAction|null=null;
+async function loadRiggedPlayer(){
+ const loader=new GLTFLoader();
+ const modelUrl='https://huggingface.co/three-ws/avatars/resolve/main/boss-vernington.glb';
+ try{
+  const gltf=await loader.loadAsync(modelUrl);
+  const model=gltf.scene;
+  model.rotation.y=Math.PI;
+  model.updateMatrixWorld(true);
+  const bounds=new THREE.Box3().setFromObject(model);
+  const height=Math.max(.001,bounds.max.y-bounds.min.y);
+  model.scale.setScalar(1.82/height);
+  model.updateMatrixWorld(true);
+  const fitted=new THREE.Box3().setFromObject(model);
+  model.position.x-=(fitted.min.x+fitted.max.x)*.5;
+  model.position.z-=(fitted.min.z+fitted.max.z)*.5;
+  model.position.y-=fitted.min.y+FOOT_OFFSET;
+  model.traverse(node=>{
+   if(node instanceof THREE.Mesh){
+    node.castShadow=true;node.receiveShadow=true;
+    if(node instanceof THREE.SkinnedMesh)node.frustumCulled=false;
+    const convert=(source:THREE.Material)=>{
+     const p=source as THREE.MeshStandardMaterial;
+     const toonMaterial=new THREE.MeshToonMaterial({
+      color:p.color?.clone()??new THREE.Color('#ffffff'),map:p.map??null,
+      alphaMap:p.alphaMap??null,normalMap:p.normalMap??null,
+      normalScale:p.normalScale?.clone()??new THREE.Vector2(1,1),
+      transparent:source.transparent,opacity:source.opacity,side:source.side,
+      depthWrite:source.depthWrite,vertexColors:p.vertexColors??false,gradientMap:gradient
+     });
+     toonMaterial.name=source.name+' (cel shaded)';
+     return toonMaterial;
+    };
+    node.material=Array.isArray(node.material)?node.material.map(convert):convert(node.material);
+   }
+  });
+  proceduralPlayerParts.forEach(part=>part.visible=false);
+  player.add(model);
+  player.position.y=FOOT_OFFSET;
+  externalMixer=new THREE.AnimationMixer(model);
+  const idle=gltf.animations.find(c=>/idle|stand|breath/i.test(c.name));
+  if(idle){activeExternalClip=externalMixer.clipAction(idle);activeExternalClip.play();}
+  console.info('[Player] Hugging Face rigged GLB loaded',{height:1.82,animations:gltf.animations.map(c=>c.name)});
+ }catch(error){console.warn('[Player] Hugging Face GLB failed; procedural fallback remains active.',error);}
+}
+void loadRiggedPlayer();
+function updateExternalCharacter(dt:number){
+ if(!externalMixer)return;
+ externalMixer.update(dt);
+}
+
 
 // Training dummy
 const dummy=new THREE.Group();dummy.position.set(0,0,-3.3);scene.add(dummy);
@@ -326,6 +381,7 @@ function update(dt:number){
  if(attackTime<=0){if(!grounded)setAction(vertical>0?'JUMP':'FALL');else if(landTime>0)setAction('LAND');else if(crouch)setAction(speed>.12?'CROUCH WALK':'CROUCH');else setAction(speed>.12?(maxSpeed>4?'RUN':'WALK'):'IDLE')}
  if(speed>.12){const face=Math.atan2(-velocity.x,-velocity.z);player.rotation.y += Math.atan2(Math.sin(face-player.rotation.y),Math.cos(face-player.rotation.y))*(1-Math.exp(-12*dt))}
  animateCharacter(dt,speed);
+ updateExternalCharacter(dt);
  // Smooth follow camera, obstruction-aware distance.
  const desiredYaw=yaw;lookTarget.set(player.position.x,player.position.y+(crouch?1.05:1.48),player.position.z);
  desiredCam.set(player.position.x+Math.sin(desiredYaw)*cameraDistance*Math.cos(pitch),player.position.y+cameraHeight+Math.sin(-pitch)*cameraDistance,player.position.z+Math.cos(desiredYaw)*cameraDistance*Math.cos(pitch));

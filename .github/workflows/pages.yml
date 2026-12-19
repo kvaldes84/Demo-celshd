@@ -1,3 +1,4 @@
+# GitHub Pages deployment; push to main or run manually.
 name: Deploy static demo
 on:
   push:

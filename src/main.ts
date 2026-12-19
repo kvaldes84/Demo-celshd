@@ -66,14 +66,36 @@ const blue = mat('#168fd0'), blueLit = mat('#35b9ec'), blueShadow = mat('#126ca8
 const suit = mat('#124653'), suitMid = mat('#185969'), suitRib = mat('#287080');
 const black = mat('#10191d'), bootMat = mat('#080d10'), orange = mat('#f07819');
 const orangeHi = mat('#ff9b24'), silver = new THREE.MeshStandardMaterial({color:'#aebfc2',metalness:.78,roughness:.24});
-const silverDark = new THREE.MeshStandardMaterial({color:'#53676c',metalness:.72,roughness:.3});
-const gold = new THREE.MeshStandardMaterial({color:'#ffbd18',metalness:.55,roughness:.28});
+const silverDark = mat('#53676c');
+const gold = mat('#ffbd18');
 const white = mat('#fff8e9'), iris = mat('#26375d'), hair = mat('#252a32'), hairHi = mat('#4a515d');
 const faceDark = mat('#182b46');
 const smooth = (g:THREE.BufferGeometry)=>{g.computeVertexNormals();return g};
+// Rounded superellipsoids read as designed cartoon forms rather than inflated spheres.
+const toonOutline = new THREE.MeshBasicMaterial({color:'#101820', side:THREE.BackSide});
+function roundedFormGeometry(seg:number){
+ const rings=Math.max(16,seg-4), radial=seg, power=.78;
+ const signedPow=(v:number)=>Math.sign(v)*Math.pow(Math.abs(v),power);
+ const positions:number[]=[], indices:number[]=[];
+ for(let iy=0;iy<=rings;iy++){
+  const phi=-Math.PI/2+Math.PI*iy/rings, cp=signedPow(Math.cos(phi)), sp=signedPow(Math.sin(phi));
+  for(let ix=0;ix<=radial;ix++){
+   const theta=2*Math.PI*ix/radial, ct=signedPow(Math.cos(theta)), st=signedPow(Math.sin(theta));
+   positions.push(cp*ct,sp,cp*st);
+  }
+ }
+ for(let iy=0;iy<rings;iy++)for(let ix=0;ix<radial;ix++){
+  const a=iy*(radial+1)+ix,b=a+radial+1;
+  indices.push(a,b,a+1,b,b+1,a+1);
+ }
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.setIndex(indices);g.computeVertexNormals();return g;
+}
+const formGeometryCache=new Map<number,THREE.BufferGeometry>();
 function ellipsoid(parent:THREE.Object3D,size:THREE.Vector3,pos:THREE.Vector3,material:THREE.Material,seg=24){
- const m=new THREE.Mesh(new THREE.SphereGeometry(1,seg,Math.max(16,seg-4)),material);
- m.position.copy(pos);m.scale.copy(size);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;
+ let geometry=formGeometryCache.get(seg);if(!geometry){geometry=roundedFormGeometry(seg);formGeometryCache.set(seg,geometry);}
+ const outline=new THREE.Mesh(geometry,toonOutline);outline.position.copy(pos);outline.scale.copy(size).multiplyScalar(1.035);outline.renderOrder=1;parent.add(outline);
+ const m=new THREE.Mesh(geometry,material);
+ m.position.copy(pos);m.scale.copy(size);m.castShadow=true;m.receiveShadow=true;m.renderOrder=2;parent.add(m);return m;
 }
 function tapered(parent:THREE.Object3D,top:number,bottom:number,length:number,pos:THREE.Vector3,material:THREE.Material){
  const g=smooth(new THREE.CylinderGeometry(top,bottom,length,24,8,true));
@@ -223,7 +245,7 @@ ellipsoid(torso,new THREE.Vector3(.105,.095,.035),new THREE.Vector3(0,-.37,-.257
 ellipsoid(torso,new THREE.Vector3(.075,.065,.016),new THREE.Vector3(0,-.37,-.286),orangeHi,20);
 // Keep the model clean: no nested per-part outline duplicates. Toon lighting provides the
 // cel-shaded read; silhouette is defined by the coherent body volumes and strong value blocks.
-player.position.set(0,0,2.4);
+const FOOT_OFFSET = .055; // sole clearance derived from the lowest boot geometry\nplayer.position.set(0,FOOT_OFFSET,2.4);
 
 // Training dummy
 const dummy=new THREE.Group();dummy.position.set(0,0,-3.3);scene.add(dummy);
@@ -295,7 +317,7 @@ function update(dt:number){
  player.position.x=THREE.MathUtils.clamp(player.position.x+velocity.x*dt,-HALF+.42,HALF-.42);
  player.position.z=THREE.MathUtils.clamp(player.position.z+velocity.z*dt,-HALF+.42,HALF-.42);
  if(grounded)coyote=.12;else coyote-=dt;
- if(!grounded){vertical-=(keys.has('Space')?15:23)*dt;player.position.y+=vertical*dt;if(player.position.y<=0){player.position.y=0;vertical=0;grounded=true;landTime=.18;setAction('LAND')}}
+ if(!grounded){vertical-=(keys.has('Space')?15:23)*dt;player.position.y+=vertical*dt;if(player.position.y<=FOOT_OFFSET){player.position.y=FOOT_OFFSET;vertical=0;grounded=true;landTime=.18;setAction('LAND')}}
  if(attackTime>0){attackTime-=dt;if(attackTime<.28&&attackTime+dt>=.28){const d=player.position.distanceTo(dummy.position);const facing=new THREE.Vector3(0,0,-1).applyAxisAngle(new THREE.Vector3(0,1,0),yaw);const toDummy=dummy.position.clone().sub(player.position).setY(0).normalize();if(d<1.65&&facing.dot(toDummy)>.25){hitFlash=.24;dummy.rotation.x=-.3;setTimeout(()=>dummy.rotation.x=0,160)}}if(attackTime<=0){attackTime=0;setAction('RECOVERY')}}
  if(comboWindow>0)comboWindow-=dt;else if(combo!==0){combo=0;comboEl.textContent='00'}
  if(hitFlash>0)hitFlash-=dt;

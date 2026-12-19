@@ -252,6 +252,8 @@ const proceduralPlayerParts=[...player.children];
 let externalMixer:THREE.AnimationMixer|null=null;
 let externalClips:THREE.AnimationClip[]=[];
 let activeExternalClip:THREE.AnimationAction|null=null;
+const externalRig:{leftArm:THREE.Bone|null;rightArm:THREE.Bone|null;leftLeg:THREE.Bone|null;rightLeg:THREE.Bone|null;hips:THREE.Bone|null}={leftArm:null,rightArm:null,leftLeg:null,rightLeg:null,hips:null};
+const externalBindPose=new Map<THREE.Bone,{rotation:THREE.Euler;position:THREE.Vector3}>();
 async function loadRiggedPlayer(){
  const loader=new GLTFLoader();
  const modelUrl='https://huggingface.co/three-ws/avatars/resolve/main/boss-vernington.glb';
@@ -291,15 +293,51 @@ async function loadRiggedPlayer(){
   player.add(model);
   player.position.y=FOOT_OFFSET;
   externalMixer=new THREE.AnimationMixer(model);
+  const bones:THREE.Bone[]=[];
+  model.traverse(node=>{if((node as THREE.Bone).isBone)bones.push(node as THREE.Bone);});
+  const pick=(pattern:RegExp)=>bones.find(b=>pattern.test(b.name.toLowerCase()))??null;
+  externalRig.leftArm=pick(/left.*(upper.?arm|arm$)|upper.?arm.*left|arm_l/);
+  externalRig.rightArm=pick(/right.*(upper.?arm|arm$)|upper.?arm.*right|arm_r/);
+  externalRig.leftLeg=pick(/left.*(upleg|upper.?leg|thigh)|thigh.*left|leg_l/);
+  externalRig.rightLeg=pick(/right.*(upleg|upper.?leg|thigh)|thigh.*right|leg_r/);
+  externalRig.hips=pick(/hips|pelvis/);
+  bones.forEach(b=>externalBindPose.set(b,{rotation:b.rotation.clone(),position:b.position.clone()}));
   const idle=gltf.animations.find(c=>/idle|stand|breath/i.test(c.name));
   if(idle){activeExternalClip=externalMixer.clipAction(idle);activeExternalClip.play();}
-  console.info('[Player] Hugging Face rigged GLB loaded',{height:1.82,animations:gltf.animations.map(c=>c.name)});
+  console.info('[Player] Hugging Face rigged GLB loaded',{height:1.82,bones:bones.map(b=>b.name),animations:gltf.animations.map(c=>c.name)});
  }catch(error){console.warn('[Player] Hugging Face GLB failed; procedural fallback remains active.',error);}
 }
 void loadRiggedPlayer();
 function updateExternalCharacter(dt:number){
  if(!externalMixer)return;
+ const moving=Math.hypot(velocity.x,velocity.z)>.18;
+ const phase=clock.elapsedTime*8.5;
+ const stride=moving?Math.min(1,Math.hypot(velocity.x,velocity.z)/2.8):0;
+ const desired=action==='PUNCH'?externalClips.find(c=>/punch|attack|jab|hook/i.test(c.name)):
+  !grounded?externalClips.find(c=>/jump|fall/i.test(c.name)):
+  moving?externalClips.find(c=>/run/i.test(c.name))??externalClips.find(c=>/walk|locomotion/i.test(c.name)):
+  externalClips.find(c=>/idle|stand|breath/i.test(c.name));
+ if(desired){
+  const next=externalMixer.clipAction(desired);
+  if(next!==activeExternalClip){next.reset().fadeIn(.18).play();activeExternalClip?.fadeOut(.18);activeExternalClip=next;}
+ }
  externalMixer.update(dt);
+ // If the downloaded GLB has no matching locomotion clips, drive the detected
+ // humanoid joints procedurally so the imported rig does not remain frozen.
+ if(!desired){
+  const apply=(bone:THREE.Bone|null,axis:'x'|'y'|'z',offset:number)=>{
+   if(!bone)return;const base=externalBindPose.get(bone);if(!base)return;
+   bone.rotation[axis]=base.rotation[axis]+offset;
+  };
+  apply(externalRig.leftLeg,'x',Math.sin(phase)*.58*stride);
+  apply(externalRig.rightLeg,'x',-Math.sin(phase)*.58*stride);
+  apply(externalRig.leftArm,'z',-Math.sin(phase)*.24*stride);
+  apply(externalRig.rightArm,'z',Math.sin(phase)*.24*stride+(action==='PUNCH'?-0.72:0));
+  if(externalRig.hips){
+   const base=externalBindPose.get(externalRig.hips)!;
+   externalRig.hips.position.y=base.position.y+Math.abs(Math.sin(phase*2))*.025*stride;
+  }
+ }
 }
 
 

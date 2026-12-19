@@ -86,7 +86,9 @@ const lL=limb(player,.43,.43,.14,pants,-.16,.83,false),rL=limb(player,.43,.43,.1
 legs.push(lL.pivot,rL.pivot);
 const outlineMat=(scale:number)=>new THREE.MeshBasicMaterial({color:'#172b29',side:THREE.BackSide});
 function addOutline(root:THREE.Object3D){
- root.traverse(o=>{if(o instanceof THREE.Mesh && o.geometry){const outline=new THREE.Mesh(o.geometry,outlineMat(1.035));outline.position.copy(o.position);outline.quaternion.copy(o.quaternion);outline.scale.copy(o.scale).multiplyScalar(1.035);outline.renderOrder=1;o.add(outline)}});
+ const meshes:THREE.Mesh[]=[];
+ root.traverse(o=>{if(o instanceof THREE.Mesh && o.geometry)meshes.push(o)});
+ for(const o of meshes){const outline=new THREE.Mesh(o.geometry,outlineMat(1.035));outline.position.set(0,0,0);outline.quaternion.identity();outline.scale.setScalar(1.035);outline.renderOrder=1;o.add(outline)}
 }
 addOutline(player);
 player.position.set(0,0,2.4);
@@ -109,7 +111,7 @@ const forward=new THREE.Vector3(), right=new THREE.Vector3(), desiredCam=new THR
 const raycaster=new THREE.Raycaster();
 
 function setAction(next:Action){if(action!==next){action=next;stateEl.textContent=next;}}
-function doJump(){if(!started||paused||!grounded||crouch)return;vertical=5.6;grounded=false;coyote=0;setAction('JUMP')}
+function doJump(){if(!started||paused||(!grounded&&coyote<=0)||crouch)return;vertical=5.6;grounded=false;coyote=0;setAction('JUMP')}
 function doAttack(){
  if(!started||paused||attackTime>0||crouch)return;
  if(comboWindow>0)combo=Math.min(combo+1,3);else combo=1;
@@ -151,7 +153,7 @@ function update(dt:number){
  const inputX=(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0);
  const inputZ=(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-(keys.has('KeyW')||keys.has('ArrowUp')?1:0);
  forward.set(-Math.sin(yaw),0,-Math.cos(yaw));right.set(Math.cos(yaw),0,-Math.sin(yaw));
- wish.set(0,0,0).addScaledVector(right,inputX).addScaledVector(forward,-inputZ);
+ wish.set(0,0,0).addScaledVector(right,inputX).addScaledVector(forward,inputZ);
  if(wish.lengthSq()>1)wish.normalize();
  const maxSpeed=crouch?1.45:(keys.has('ControlLeft')||keys.has('ControlRight')?5.0:3.25);
  const target=wish.multiplyScalar(maxSpeed);
@@ -161,7 +163,7 @@ function update(dt:number){
  player.position.x=THREE.MathUtils.clamp(player.position.x+velocity.x*dt,-HALF+.42,HALF-.42);
  player.position.z=THREE.MathUtils.clamp(player.position.z+velocity.z*dt,-HALF+.42,HALF-.42);
  if(grounded)coyote=.12;else coyote-=dt;
- if(!grounded){vertical-=15*dt;player.position.y+=vertical*dt;if(player.position.y<=0){player.position.y=0;vertical=0;grounded=true;landTime=.18;setAction('LAND')}}
+ if(!grounded){vertical-=(keys.has('Space')?15:23)*dt;player.position.y+=vertical*dt;if(player.position.y<=0){player.position.y=0;vertical=0;grounded=true;landTime=.18;setAction('LAND')}}
  if(attackTime>0){attackTime-=dt;if(attackTime<.28&&attackTime+dt>=.28){const d=player.position.distanceTo(dummy.position);const facing=new THREE.Vector3(0,0,-1).applyAxisAngle(new THREE.Vector3(0,1,0),yaw);const toDummy=dummy.position.clone().sub(player.position).setY(0).normalize();if(d<1.65&&facing.dot(toDummy)>.25){hitFlash=.24;dummy.rotation.x=-.3;setTimeout(()=>dummy.rotation.x=0,160)}}if(attackTime<=0){attackTime=0;setAction('RECOVERY')}}
  if(comboWindow>0)comboWindow-=dt;else if(combo!==0){combo=0;comboEl.textContent='00'}
  if(hitFlash>0)hitFlash-=dt;

@@ -58,37 +58,116 @@ for(let i=0;i<18;i++){const x=Math.sin(i*8.1)*6.8,z=Math.cos(i*4.3)*6.8;const ro
 // Stylized clouds
 for(let i=0;i<8;i++){const cloud=new THREE.Group();cloud.position.set((i-4)*4,7+(i%3),-13-(i%2)*4);scene.add(cloud);for(let j=0;j<4;j++){const puff=new THREE.Mesh(new THREE.SphereGeometry(.55,8,6),new THREE.MeshBasicMaterial({color:'#e8e9d8'}));puff.position.set(j*.55,.1*(j%2),0);puff.scale.set(1,.55,.65);cloud.add(puff)}}
 
-// Character: articulated procedural humanoid with visible limb joints.
-const player = new THREE.Group();scene.add(player);
-const skin=mat('#e8b88e'), shirt=mat('#e15f43'), pants=mat('#344e50'), dark=mat('#253a38'), shoe=mat('#e9dfc5');
-const torso=new THREE.Group();torso.position.y=1.02;player.add(torso);
-const body=box(torso,new THREE.Vector3(.58,.68,.32),new THREE.Vector3(0,.02,0),shirt);
-const pelvis=box(torso,new THREE.Vector3(.48,.25,.3),new THREE.Vector3(0,-.39,0),pants);
-const neck=cylinder(torso,.105,.105,.16,new THREE.Vector3(0,.43,0),skin);
-const head=new THREE.Mesh(new THREE.SphereGeometry(.23,12,10),skin);head.position.set(0,.68,0);head.scale.set(.86,1.15,.9);head.castShadow=true;torso.add(head);
-const hair=new THREE.Mesh(new THREE.SphereGeometry(.235,12,8),dark);hair.position.set(0,.79,-.025);hair.scale.set(.9,.65,.95);hair.castShadow=true;torso.add(hair);
-const eyeMat=new THREE.MeshBasicMaterial({color:'#263b37'});
-for(const x of [-.085,.085]){const eye=new THREE.Mesh(new THREE.SphereGeometry(.018,6,6),eyeMat);eye.position.set(x,.69,-.198);torso.add(eye)}
-const arms:THREE.Group[]=[];const legs:THREE.Group[]=[];
+// Player: blue-skinned retro-futurist adventurer, with a fitted teal suit,
+// orange shoulder straps and knee bands, silver forearm guards, and black boots.
+const player = new THREE.Group(); scene.add(player);
+const blue = mat('#168fd0'), blueLight = mat('#35b9ec');
+const suit = mat('#123e49'), suitLight = mat('#1b5660'), seam = mat('#39727a');
+const black = mat('#10191b'), bootMat = mat('#080d10'), orange = mat('#f07819');
+const silver = mat('#a9b8b5'), silverDark = mat('#657b7d'), gold = mat('#f4b51b');
+const skin = blue, torso = new THREE.Group(); torso.position.y = 1.02; player.add(torso);
+function ellipsoid(parent:THREE.Object3D, size:THREE.Vector3, pos:THREE.Vector3, material:THREE.Material, seg=12){
+ const m=new THREE.Mesh(new THREE.SphereGeometry(1,seg,Math.max(8,seg-2)),material);
+ m.position.copy(pos);m.scale.copy(size);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;
+}
+function band(parent:THREE.Object3D, radius:number, tube:number, y:number, material:THREE.Material){
+ const m=new THREE.Mesh(new THREE.TorusGeometry(radius,tube,8,20),material);
+ m.rotation.x=Math.PI/2;m.position.y=y;m.castShadow=true;parent.add(m);return m;
+}
+// Blue body silhouette with a close-fitting dark teal chest panel.
+ellipsoid(torso,new THREE.Vector3(.36,.43,.205),new THREE.Vector3(0,.02,0),blueLight);
+const chest=ellipsoid(torso,new THREE.Vector3(.305,.35,.218),new THREE.Vector3(0,.045,-.045),suit,16);
+chest.scale.z=1.02;
+ellipsoid(torso,new THREE.Vector3(.255,.145,.18),new THREE.Vector3(0,-.365,0),blue);
+ellipsoid(torso,new THREE.Vector3(.265,.105,.17),new THREE.Vector3(0,-.405,0),suit);
+const neck=cylinder(torso,.105,.105,.16,new THREE.Vector3(0,.43,0),blue);
+const head=new THREE.Mesh(new THREE.SphereGeometry(.23,16,12),blue);head.position.set(0,.68,0);head.scale.set(.86,1.12,.88);head.castShadow=true;torso.add(head);
+// Ears, nose, expressive eyes and dark wavy hair cap with separate curls.
+for(const x of [-.205,.205]) ellipsoid(torso,new THREE.Vector3(.045,.07,.045),new THREE.Vector3(x,.68,0),blue,8);
+ellipsoid(torso,new THREE.Vector3(.045,.065,.045),new THREE.Vector3(0,.655,-.202),blue,8);
+const hair=mat('#20252a'), hairHi=mat('#3d454b');
+ellipsoid(torso,new THREE.Vector3(.235,.13,.225),new THREE.Vector3(0,.825,.015),hair,14);
+for(let i=0;i<9;i++){
+ const a=(i/9)*Math.PI*2;
+ ellipsoid(torso,new THREE.Vector3(.065,.105,.07),new THREE.Vector3(Math.cos(a)*.17,.79+Math.sin(i*2.1)*.025,Math.sin(a)*.15),i%3===0?hairHi:hair,8);
+}
+for(const x of [-.085,.085]){
+ ellipsoid(torso,new THREE.Vector3(.032,.025,.014),new THREE.Vector3(x,.695,-.196),mat('#f3f5e9'),8);
+ ellipsoid(torso,new THREE.Vector3(.014,.019,.009),new THREE.Vector3(x,.695,-.211),mat('#172b3b'),8);
+}
+ellipsoid(torso,new THREE.Vector3(.045,.012,.018),new THREE.Vector3(0,.59,-.205),mat('#263e53'),8);
+// Chest panel seams, small yellow insignia.
+for(let y=-.12;y<=.18;y+=.075){
+ const stripe=box(torso,new THREE.Vector3(.43,.012,.012),new THREE.Vector3(0,y,-.235),seam,false);
+ stripe.rotation.z=.015;
+}
+ellipsoid(torso,new THREE.Vector3(.055,.045,.018),new THREE.Vector3(.205,.245,-.205),gold,10);
+ellipsoid(torso,new THREE.Vector3(.025,.02,.012),new THREE.Vector3(.205,.245,-.225),suit,8);
+// Orange shoulder harness straps over the suit.
+for(const side of [-1,1]){
+ const strap=box(torso,new THREE.Vector3(.105,.36,.055),new THREE.Vector3(side*.255,.265,-.115),orange);
+ strap.rotation.z=side*-.22;
+ const shoulder=ellipsoid(torso,new THREE.Vector3(.15,.13,.16),new THREE.Vector3(side*.39,.29,0),blue,10);
+}
+// Utility: tapered articulated limb with independently animated upper/lower sections.
+const arms:THREE.Group[]=[]; const legs:THREE.Group[]=[];
 function limb(parent:THREE.Object3D, upperLen:number, lowerLen:number, width:number, material:THREE.Material, x:number, y:number, isArm:boolean){
  const pivot=new THREE.Group();pivot.position.set(x,y,0);parent.add(pivot);
- cylinder(pivot,width*.72,width,upperLen,new THREE.Vector3(0,-upperLen/2,0),material);
- const joint=new THREE.Group();joint.position.y=-upperLen; pivot.add(joint);
- const ball=new THREE.Mesh(new THREE.SphereGeometry(width*.72,8,8),skin);joint.add(ball);
- cylinder(joint,width*.58,width*.62,lowerLen,new THREE.Vector3(0,-lowerLen/2,0),material);
- if(isArm){const fist=new THREE.Mesh(new THREE.SphereGeometry(.105,8,8),skin);fist.position.set(0,-lowerLen,0.015);fist.castShadow=true;joint.add(fist)}
- else {box(joint,new THREE.Vector3(.22,.12,.34),new THREE.Vector3(0,-lowerLen-.05,.075),shoe)}
+ if(isArm){
+   ellipsoid(pivot,new THREE.Vector3(width*1.25,upperLen*.56,width*1.05),new THREE.Vector3(0,-upperLen*.36,0),blue,10);
+   cylinder(pivot,width*.83,width*.72,upperLen*.68,new THREE.Vector3(0,-upperLen*.34,0),blue);
+ } else {
+   cylinder(pivot,width*.88,width,upperLen,new THREE.Vector3(0,-upperLen/2,0),material);
+   ellipsoid(pivot,new THREE.Vector3(width*.98,upperLen*.52,width*.9),new THREE.Vector3(0,-upperLen*.48,0),material,10);
+ }
+ const joint=new THREE.Group();joint.position.y=-upperLen;pivot.add(joint);
+ ellipsoid(joint,new THREE.Vector3(width*.72,width*.72,width*.72),new THREE.Vector3(0,0,0),blue,8);
+ if(isArm){
+   // Exposed blue elbow and metallic forearm bracer.
+   cylinder(joint,width*.62,width*.48,lowerLen*.86,new THREE.Vector3(0,-lowerLen*.48,0),silver);
+   ellipsoid(joint,new THREE.Vector3(width*.66,lowerLen*.47,width*.62),new THREE.Vector3(0,-lowerLen*.5,0),silver,10);
+   cylinder(joint,width*.68,width*.68,.055,new THREE.Vector3(0,-lowerLen*.08,0),silverDark);
+   cylinder(joint,width*.52,width*.52,.06,new THREE.Vector3(0,-lowerLen*.88,0),silverDark);
+   const fist=ellipsoid(joint,new THREE.Vector3(.105,.095,.09),new THREE.Vector3(0,-lowerLen-.09,-.015),blue,10);
+   // Thumb gives the hand a readable silhouette.
+   ellipsoid(joint,new THREE.Vector3(.035,.06,.035),new THREE.Vector3(.075,-lowerLen-.06,-.035),blue,8);
+ } else {
+   cylinder(joint,width*.95,width*.82,lowerLen*.9,new THREE.Vector3(0,-lowerLen*.45,0),material);
+   ellipsoid(joint,new THREE.Vector3(width*.86,lowerLen*.48,width*.86),new THREE.Vector3(0,-lowerLen*.48,0),material,10);
+   // Tall black boot and orange protective cuff.
+   const bootTop=-lowerLen*.78;
+   cylinder(joint,width*.92,width*.78,.34,new THREE.Vector3(0,bootTop-.17,.015),bootMat);
+   ellipsoid(joint,new THREE.Vector3(.125,.22,.15),new THREE.Vector3(0,bootTop-.24,.055),bootMat,10);
+   ellipsoid(joint,new THREE.Vector3(.16,.075,.19),new THREE.Vector3(0,-lowerLen-.045,-.005),bootMat,10);
+   const cuff=cylinder(joint,width*.94,width*.94,.105,new THREE.Vector3(0,-.045,0),orange);
+   cuff.position.y=-.045;
+   cylinder(joint,width*.91,width*.91,.035,new THREE.Vector3(0,-.105,0),gold);
+ }
  return {pivot,joint};
 }
-const lA=limb(torso,.39,.39,.105,shirt,-.38,.29,true),rA=limb(torso,.39,.39,.105,shirt,.38,.29,true);
+const lA=limb(torso,.42,.42,.12,blue,-.39,.30,true);
+const rA=limb(torso,.42,.42,.12,blue,.39,.30,true);
 arms.push(lA.pivot,rA.pivot);
-const lL=limb(player,.43,.43,.14,pants,-.16,.97,false),rL=limb(player,.43,.43,.14,pants,.16,.97,false);
+// Bent-out elbows and forearms angled inward toward the utility belt, like the reference pose.
+lA.pivot.rotation.z=.68; rA.pivot.rotation.z=-.68;
+lA.joint.rotation.z=-1.05; rA.joint.rotation.z=1.05;
+const lL=limb(player,.47,.47,.145,suit,-.17,.96,false);
+const rL=limb(player,.47,.47,.145,suit,.17,.96,false);
 legs.push(lL.pivot,rL.pivot);
-const outlineMat=(scale:number)=>new THREE.MeshBasicMaterial({color:'#172b29',side:THREE.BackSide});
+// Belt with segmented orange-brown webbing, pouches and a prominent gold circular buckle.
+const beltY=.66;
+const belt=box(torso,new THREE.Vector3(.53,.105,.34),new THREE.Vector3(0,beltY,-.005),black);
+for(const side of [-1,1]){
+ box(torso,new THREE.Vector3(.12,.13,.13),new THREE.Vector3(side*.245,beltY,-.025),orange);
+ box(torso,new THREE.Vector3(.075,.12,.12),new THREE.Vector3(side*.31,beltY,-.02),silverDark);
+ box(torso,new THREE.Vector3(.095,.12,.12),new THREE.Vector3(side*.17,beltY,-.035),suitLight);
+}
+ellipsoid(torso,new THREE.Vector3(.105,.105,.035),new THREE.Vector3(0,beltY,-.19),gold,12);
+ellipsoid(torso,new THREE.Vector3(.07,.07,.018),new THREE.Vector3(0,beltY,-.22),orange,12);
+const outlineMat=()=>new THREE.MeshBasicMaterial({color:'#10242b',side:THREE.BackSide});
 function addOutline(root:THREE.Object3D){
- const meshes:THREE.Mesh[]=[];
- root.traverse(o=>{if(o instanceof THREE.Mesh && o.geometry)meshes.push(o)});
- for(const o of meshes){const outline=new THREE.Mesh(o.geometry,outlineMat(1.035));outline.position.set(0,0,0);outline.quaternion.identity();outline.scale.setScalar(1.035);outline.renderOrder=1;o.add(outline)}
+ const meshes:THREE.Mesh[]=[];root.traverse(o=>{if(o instanceof THREE.Mesh&&o.geometry)meshes.push(o)});
+ for(const o of meshes){const outline=new THREE.Mesh(o.geometry,outlineMat());outline.scale.setScalar(1.045);outline.renderOrder=1;o.add(outline)}
 }
 addOutline(player);
 player.position.set(0,0,2.4);

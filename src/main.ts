@@ -246,7 +246,8 @@ ellipsoid(torso,new THREE.Vector3(.105,.095,.035),new THREE.Vector3(0,-.37,-.257
 ellipsoid(torso,new THREE.Vector3(.075,.065,.016),new THREE.Vector3(0,-.37,-.286),orangeHi,20);
 // Keep the model clean: no nested per-part outline duplicates. Toon lighting provides the
 // cel-shaded read; silhouette is defined by the coherent body volumes and strong value blocks.
-const FOOT_OFFSET = .055; // sole clearance derived from the lowest boot geometry\nplayer.position.set(0,FOOT_OFFSET,2.4);
+const FOOT_OFFSET = .055; // sole clearance derived from the lowest boot geometry
+player.position.set(0,FOOT_OFFSET,2.4);
 const proceduralPlayerParts=[...player.children];
 let externalMixer:THREE.AnimationMixer|null=null;
 let externalClips:THREE.AnimationClip[]=[];

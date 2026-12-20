@@ -18,7 +18,7 @@ Production validation/build: `npm run build`. The output is written to `dist/`.
 - **Shift:** crouch
 - **Ctrl:** run
 - **Escape:** pause/resume
-- Touch-screen buttons are provided for jump, punch, and crouch.
+- **Mobile:** left virtual stick moves (up = forward, right = right); drag on the right side to look; buttons provide jump, punch, and crouch.
 
 ## Architecture
 - `src/main.ts`: renderer, stylized environment, GLB character loading/cel shading, procedural fallback, camera, movement, combat state machine, HUD, and lifecycle.

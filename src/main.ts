@@ -353,6 +353,9 @@ const dummyRing=new THREE.Mesh(new THREE.TorusGeometry(.48,.035,6,24),mat('#d65d
 type Action='IDLE'|'WALK'|'RUN'|'JUMP'|'FALL'|'LAND'|'CROUCH'|'CROUCH WALK'|'PUNCH'|'HIT'|'RECOVERY';
 let action:Action='IDLE', started=false, paused=false, crouch=false, vertical=0, grounded=true, coyote=.12, jumpHeld=0, attackTime=0, combo=0, comboWindow=0, hitFlash=0, landTime=0;
 const keys=new Set<string>(), velocity=new THREE.Vector3(), wish=new THREE.Vector3();
+let mobileMoveX=0, mobileMoveY=0;
+let movePointerId:number|null=null, lookPointerId:number|null=null;
+let moveCenter={x:0,y:0}, lookLast={x:0,y:0};
 let yaw=0, pitch=-.16, cameraDistance=4.8, cameraHeight=2.1, pointerLocked=false;
 const clock=new THREE.Clock();
 const forward=new THREE.Vector3(), right=new THREE.Vector3(), desiredCam=new THREE.Vector3(), lookTarget=new THREE.Vector3();
@@ -373,12 +376,63 @@ document.querySelector('#start')!.addEventListener('click',()=>{startGame();canv
 document.querySelector('#resume')!.addEventListener('click',resumeGame);
 document.addEventListener('keydown',e=>{keys.add(e.code);if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();if(e.code==='Space'&&!e.repeat)doJump();if(e.code==='Escape'&&started){if(!paused)pauseGame();else resumeGame()}if(e.code==='ShiftLeft'||e.code==='ShiftRight')doCrouch(true)});
 document.addEventListener('keyup',e=>{keys.delete(e.code);if(e.code==='ShiftLeft'||e.code==='ShiftRight')doCrouch(false)});
-canvas.addEventListener('click',()=>{if(started&&!paused)canvas.requestPointerLock?.()});
+canvas.addEventListener('click',()=>{if(started&&!paused&&matchMedia('(pointer:fine)').matches)canvas.requestPointerLock?.()});
 document.addEventListener('pointerlockchange',()=>{pointerLocked=document.pointerLockElement===canvas});
 document.addEventListener('mousemove',e=>{if(pointerLocked&&!paused){yaw-=e.movementX*.0022;pitch=THREE.MathUtils.clamp(pitch-e.movementY*.0015,-.65,.3)}});
 canvas.addEventListener('mousedown',e=>{if(e.button===0)doAttack()});
-const bindHold=(id:string,down:()=>void,up?:()=>void)=>{const el=document.querySelector<HTMLElement>(id)!;el.addEventListener('pointerdown',e=>{e.preventDefault();down()});if(up){el.addEventListener('pointerup',up);el.addEventListener('pointerleave',up)}};
+const bindHold=(id:string,down:()=>void,up?:()=>void)=>{const el=document.querySelector<HTMLElement>(id)!;el.addEventListener('pointerdown',e=>{e.preventDefault();down()});if(up){el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);el.addEventListener('pointerleave',up)}};
 bindHold('#mobile-jump',doJump);bindHold('#mobile-hit',doAttack);bindHold('#mobile-crouch',()=>doCrouch(true),()=>doCrouch(false));
+const moveZone=document.querySelector<HTMLElement>('#mobile-move-zone');
+const moveKnob=document.querySelector<HTMLElement>('#mobile-move-knob');
+const lookZone=document.querySelector<HTMLElement>('#mobile-look-zone');
+const resetMobileMove=()=>{
+ mobileMoveX=0;mobileMoveY=0;movePointerId=null;
+ if(moveKnob)moveKnob.style.transform='translate(0px, 0px)';
+};
+if(moveZone&&moveKnob){
+ const updateMoveStick=(e:PointerEvent)=>{
+  const dx=e.clientX-moveCenter.x,dy=e.clientY-moveCenter.y;
+  const maxRadius=46,dist=Math.hypot(dx,dy),scale=dist>maxRadius?maxRadius/dist:1;
+  const x=dx*scale,y=dy*scale;
+  mobileMoveX=THREE.MathUtils.clamp(x/maxRadius,-1,1);
+  // Screen-up is forward; the movement vector uses a positive forward scalar.
+  mobileMoveY=THREE.MathUtils.clamp(-y/maxRadius,-1,1);
+  moveKnob.style.transform=`translate(${x}px, ${y}px)`;
+ };
+ moveZone.addEventListener('pointerdown',e=>{
+  if(movePointerId!==null)return;
+  e.preventDefault();movePointerId=e.pointerId;
+  const rect=moveZone.getBoundingClientRect();
+  moveCenter={x:rect.left+rect.width/2,y:rect.top+rect.height/2};
+  moveZone.setPointerCapture(e.pointerId);updateMoveStick(e);
+ });
+ moveZone.addEventListener('pointermove',e=>{if(e.pointerId===movePointerId){e.preventDefault();updateMoveStick(e)}});
+ const releaseMove=(e:PointerEvent)=>{if(e.pointerId===movePointerId)resetMobileMove()};
+ moveZone.addEventListener('pointerup',releaseMove);
+ moveZone.addEventListener('pointercancel',releaseMove);
+ moveZone.addEventListener('lostpointercapture',resetMobileMove);
+}
+if(lookZone){
+ lookZone.addEventListener('pointerdown',e=>{
+  if(lookPointerId!==null)return;
+  e.preventDefault();lookPointerId=e.pointerId;lookLast={x:e.clientX,y:e.clientY};
+  lookZone.setPointerCapture(e.pointerId);
+ });
+ lookZone.addEventListener('pointermove',e=>{
+  if(e.pointerId!==lookPointerId||paused)return;
+  e.preventDefault();
+  const dx=e.clientX-lookLast.x,dy=e.clientY-lookLast.y;
+  lookLast={x:e.clientX,y:e.clientY};
+  // Dragging right rotates the view right, matching desktop mouse-look.
+  yaw-=dx*.0032;
+  pitch=THREE.MathUtils.clamp(pitch-dy*.0027,-.65,.3);
+ });
+ const releaseLook=(e:PointerEvent)=>{if(e.pointerId===lookPointerId)lookPointerId=null};
+ lookZone.addEventListener('pointerup',releaseLook);
+ lookZone.addEventListener('pointercancel',releaseLook);
+}
+window.addEventListener('blur',()=>{resetMobileMove();lookPointerId=null;crouch=false;});
+
 
 function animateCharacter(dt:number,speed:number){
  const moving=speed>.12, phase=clock.elapsedTime*9*Math.min(1,speed/2);
@@ -398,10 +452,12 @@ function animateCharacter(dt:number,speed:number){
 function update(dt:number){
  if(!started||paused)return;
  dt=Math.min(dt,.033);
- const inputX=(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0);
- const inputZ=(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-(keys.has('KeyW')||keys.has('ArrowUp')?1:0);
+ const keyboardX=(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0);
+ const keyboardForward=(keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0);
+ const inputX=THREE.MathUtils.clamp(keyboardX+mobileMoveX,-1,1);
+ const inputForward=THREE.MathUtils.clamp(keyboardForward+mobileMoveY,-1,1);
  forward.set(-Math.sin(yaw),0,-Math.cos(yaw));right.set(Math.cos(yaw),0,-Math.sin(yaw));
- wish.set(0,0,0).addScaledVector(right,inputX).addScaledVector(forward,inputZ);
+ wish.set(0,0,0).addScaledVector(right,inputX).addScaledVector(forward,inputForward);
  if(wish.lengthSq()>1)wish.normalize();
  const maxSpeed=crouch?1.45:(keys.has('ControlLeft')||keys.has('ControlRight')?5.0:3.25);
  const target=wish.multiplyScalar(maxSpeed);

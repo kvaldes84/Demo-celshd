@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import './style.css';
 
 const SIZE = 15.24, HALF = SIZE / 2, FLOOR = 0;
@@ -182,7 +181,7 @@ for(const s of [-1,1]){
 ellipsoid(torso,new THREE.Vector3(.052,.047,.018),new THREE.Vector3(.205,.31,-.171),gold,20);
 ellipsoid(torso,new THREE.Vector3(.016,.017,.009),new THREE.Vector3(.205,.31,-.19),suit,16);
 // Arms: separate shoulder/elbow pivots with smooth, tapered anatomical volumes.
-const arms:THREE.Group[]=[];const legs:THREE.Group[]=[];
+const arms:THREE.Group[]=[];const legs:THREE.Group[]=[];const knees:THREE.Group[]=[];
 function makeArm(side:number){
  const upper=new THREE.Group();upper.position.set(side*.43,.31,0);torso.add(upper);arms.push(upper);
  ellipsoid(upper,new THREE.Vector3(.125,.155,.13),new THREE.Vector3(0,-.06,0),blue,24);
@@ -216,7 +215,7 @@ function makeLeg(side:number){
   const y=-.12-i*.052;
   tube(hip,[new THREE.Vector3(-.095,y,-.118),new THREE.Vector3(0,y-.008,-.151),new THREE.Vector3(.095,y,-.118)],.004,suitRib,14);
  }
- const knee=new THREE.Group();knee.position.y=-.49;hip.add(knee);
+ const knee=new THREE.Group();knee.position.y=-.49;hip.add(knee);knees.push(knee);
  ellipsoid(knee,new THREE.Vector3(.112,.105,.115),new THREE.Vector3(0,0,0),suitMid,24);
  ellipsoid(knee,new THREE.Vector3(.12,.052,.13),new THREE.Vector3(0,-.045,0),black,24);
  const calf=ellipsoid(knee,new THREE.Vector3(.105,.245,.115),new THREE.Vector3(0,-.22,.005),suit,28);
@@ -248,99 +247,6 @@ ellipsoid(torso,new THREE.Vector3(.075,.065,.016),new THREE.Vector3(0,-.37,-.286
 // cel-shaded read; silhouette is defined by the coherent body volumes and strong value blocks.
 const FOOT_OFFSET = .055; // sole clearance derived from the lowest boot geometry
 player.position.set(0,FOOT_OFFSET,2.4);
-const proceduralPlayerParts=[...player.children];
-let externalMixer:THREE.AnimationMixer|null=null;
-let externalClips:THREE.AnimationClip[]=[];
-let activeExternalClip:THREE.AnimationAction|null=null;
-const externalRig:{leftArm:THREE.Bone|null;rightArm:THREE.Bone|null;leftLeg:THREE.Bone|null;rightLeg:THREE.Bone|null;hips:THREE.Bone|null}={leftArm:null,rightArm:null,leftLeg:null,rightLeg:null,hips:null};
-const externalBindPose=new Map<THREE.Bone,{rotation:THREE.Euler;position:THREE.Vector3}>();
-async function loadRiggedPlayer(){
- const loader=new GLTFLoader();
- const modelUrl='https://huggingface.co/three-ws/avatars/resolve/main/boss-vernington.glb';
- try{
-  const gltf=await loader.loadAsync(modelUrl);
-  const model=gltf.scene;
-  model.rotation.y=Math.PI;
-  model.updateMatrixWorld(true);
-  const bounds=new THREE.Box3().setFromObject(model);
-  const height=Math.max(.001,bounds.max.y-bounds.min.y);
-  model.scale.setScalar(1.82/height);
-  model.updateMatrixWorld(true);
-  const fitted=new THREE.Box3().setFromObject(model);
-  model.position.x-=(fitted.min.x+fitted.max.x)*.5;
-  model.position.z-=(fitted.min.z+fitted.max.z)*.5;
-  model.position.y-=fitted.min.y+FOOT_OFFSET;
-  model.traverse(node=>{
-   if(node instanceof THREE.Mesh){
-    node.castShadow=true;node.receiveShadow=true;
-    if(node instanceof THREE.SkinnedMesh)node.frustumCulled=false;
-    const convert=(source:THREE.Material)=>{
-     const p=source as THREE.MeshStandardMaterial;
-     const toonMaterial=new THREE.MeshToonMaterial({
-      color:p.color?.clone()??new THREE.Color('#ffffff'),map:p.map??null,
-      alphaMap:p.alphaMap??null,normalMap:p.normalMap??null,
-      normalScale:p.normalScale?.clone()??new THREE.Vector2(1,1),
-      transparent:source.transparent,opacity:source.opacity,side:source.side,
-      depthWrite:source.depthWrite,vertexColors:p.vertexColors??false,gradientMap:gradient
-     });
-     toonMaterial.name=source.name+' (cel shaded)';
-     return toonMaterial;
-    };
-    node.material=Array.isArray(node.material)?node.material.map(convert):convert(node.material);
-   }
-  });
-  proceduralPlayerParts.forEach(part=>part.visible=false);
-  player.add(model);
-  player.position.y=FOOT_OFFSET;
-  externalMixer=new THREE.AnimationMixer(model);
-  const bones:THREE.Bone[]=[];
-  model.traverse(node=>{if((node as THREE.Bone).isBone)bones.push(node as THREE.Bone);});
-  const pick=(pattern:RegExp)=>bones.find(b=>pattern.test(b.name.toLowerCase()))??null;
-  externalRig.leftArm=pick(/left.*(upper.?arm|arm$)|upper.?arm.*left|arm_l/);
-  externalRig.rightArm=pick(/right.*(upper.?arm|arm$)|upper.?arm.*right|arm_r/);
-  externalRig.leftLeg=pick(/left.*(upleg|upper.?leg|thigh)|thigh.*left|leg_l/);
-  externalRig.rightLeg=pick(/right.*(upleg|upper.?leg|thigh)|thigh.*right|leg_r/);
-  externalRig.hips=pick(/hips|pelvis/);
-  bones.forEach(b=>externalBindPose.set(b,{rotation:b.rotation.clone(),position:b.position.clone()}));
-  const idle=gltf.animations.find(c=>/idle|stand|breath/i.test(c.name));
-  if(idle){activeExternalClip=externalMixer.clipAction(idle);activeExternalClip.play();}
-  console.info('[Player] Hugging Face rigged GLB loaded',{height:1.82,bones:bones.map(b=>b.name),animations:gltf.animations.map(c=>c.name)});
- }catch(error){console.warn('[Player] Hugging Face GLB failed; procedural fallback remains active.',error);}
-}
-void loadRiggedPlayer();
-function updateExternalCharacter(dt:number){
- if(!externalMixer)return;
- const moving=Math.hypot(velocity.x,velocity.z)>.18;
- const phase=clock.elapsedTime*8.5;
- const stride=moving?Math.min(1,Math.hypot(velocity.x,velocity.z)/2.8):0;
- const desired=action==='PUNCH'?externalClips.find(c=>/punch|attack|jab|hook/i.test(c.name)):
-  !grounded?externalClips.find(c=>/jump|fall/i.test(c.name)):
-  moving?externalClips.find(c=>/run/i.test(c.name))??externalClips.find(c=>/walk|locomotion/i.test(c.name)):
-  externalClips.find(c=>/idle|stand|breath/i.test(c.name));
- if(desired){
-  const next=externalMixer.clipAction(desired);
-  if(next!==activeExternalClip){next.reset().fadeIn(.18).play();activeExternalClip?.fadeOut(.18);activeExternalClip=next;}
- }
- externalMixer.update(dt);
- // If the downloaded GLB has no matching locomotion clips, drive the detected
- // humanoid joints procedurally so the imported rig does not remain frozen.
- if(!desired){
-  const apply=(bone:THREE.Bone|null,axis:'x'|'y'|'z',offset:number)=>{
-   if(!bone)return;const base=externalBindPose.get(bone);if(!base)return;
-   bone.rotation[axis]=base.rotation[axis]+offset;
-  };
-  apply(externalRig.leftLeg,'x',Math.sin(phase)*.58*stride);
-  apply(externalRig.rightLeg,'x',-Math.sin(phase)*.58*stride);
-  apply(externalRig.leftArm,'z',-Math.sin(phase)*.24*stride);
-  apply(externalRig.rightArm,'z',Math.sin(phase)*.24*stride+(action==='PUNCH'?-0.72:0));
-  if(externalRig.hips){
-   const base=externalBindPose.get(externalRig.hips)!;
-   externalRig.hips.position.y=base.position.y+Math.abs(Math.sin(phase*2))*.025*stride;
-  }
- }
-}
-
-
 // Training dummy
 const dummy=new THREE.Group();dummy.position.set(0,0,-3.3);scene.add(dummy);
 const dummyMat=mat('#e1b45e'), dummyDark=mat('#775c42');
@@ -434,21 +340,42 @@ if(lookZone){
 window.addEventListener('blur',()=>{resetMobileMove();lookPointerId=null;crouch=false;});
 
 
+let locomotionPhase=0, locomotionBlend=0, previousMoveSpeed=0;
 function animateCharacter(dt:number,speed:number){
- const moving=speed>.12, phase=clock.elapsedTime*9*Math.min(1,speed/2);
- const blend=moving?1:0;
+ const moving=speed>.08;
+ const run=action==='RUN';
+ const targetBlend=moving?THREE.MathUtils.clamp(speed/(run?4.8:2.4),0,1):0;
+ locomotionBlend=THREE.MathUtils.damp(locomotionBlend,targetBlend,moving?8:5,dt);
+ const frequency=THREE.MathUtils.lerp(7.2,10.5,THREE.MathUtils.clamp(speed/5,0,1));
+ locomotionPhase+=dt*frequency;
+ const cycle=Math.sin(locomotionPhase);
+ const accel=THREE.MathUtils.clamp((speed-previousMoveSpeed)/Math.max(dt,.001),-8,8);
+ previousMoveSpeed=speed;
  const crouchY=crouch?.68:1;
- torso.position.y=THREE.MathUtils.damp(torso.position.y,crouchY,10,dt);
- torso.rotation.x=THREE.MathUtils.damp(torso.rotation.x,crouch?.22:0,9,dt);
  const punch=action==='PUNCH'&&attackTime>0;
- arms[0].rotation.x=THREE.MathUtils.damp(arms[0].rotation.x,punch?-.15:Math.sin(phase)*.55*blend,12,dt);
- arms[1].rotation.x=THREE.MathUtils.damp(arms[1].rotation.x,punch?-.9: -Math.sin(phase)*.55*blend,12,dt);
- arms[1].rotation.z=THREE.MathUtils.damp(arms[1].rotation.z,punch?-.28:0,12,dt);
- legs[0].rotation.x=THREE.MathUtils.damp(legs[0].rotation.x,Math.sin(phase)*.72*blend+(grounded?0:-.2),12,dt);
- legs[1].rotation.x=THREE.MathUtils.damp(legs[1].rotation.x,-Math.sin(phase)*.72*blend+(grounded?0:.2),12,dt);
+ const airborne=!grounded;
+ const landing=landTime>0?1-landTime/.18:0;
+ const impact=airborne?0:Math.sin(landing*Math.PI);
+ // Keep one persistent character mesh; locomotion is expressed through joints and pose.
+ torso.position.y=THREE.MathUtils.damp(torso.position.y,crouchY+Math.abs(cycle)*.018*locomotionBlend+Math.sin(clock.elapsedTime*1.8)*.009*(1-locomotionBlend),10,dt);
+ torso.scale.y=THREE.MathUtils.damp(torso.scale.y,1+Math.sin(clock.elapsedTime*2.1)*.008*(1-locomotionBlend)-impact*.055,9,dt);
+ torso.rotation.x=THREE.MathUtils.damp(torso.rotation.x,(crouch?.22:0)-THREE.MathUtils.clamp(accel*.012,-.10,.10)-locomotionBlend*.045+(airborne?-.08:0)+impact*.10,8,dt);
+ torso.rotation.z=THREE.MathUtils.damp(torso.rotation.z,-THREE.MathUtils.clamp(velocity.x*.025,-.09,.09),8,dt);
+ torso.rotation.y=THREE.MathUtils.damp(torso.rotation.y,Math.sin(locomotionPhase)*.035*locomotionBlend,7,dt);
+ head.rotation.x=THREE.MathUtils.damp(head.rotation.x,(airborne?-.08:0)+Math.sin(clock.elapsedTime*1.4)*.012,7,dt);
+ head.rotation.y=THREE.MathUtils.damp(head.rotation.y,-Math.sin(locomotionPhase*.5)*.035*locomotionBlend,7,dt);
+ const armSwing=.62*cycle*locomotionBlend;
+ arms[0].rotation.x=THREE.MathUtils.damp(arms[0].rotation.x,punch?-.15:armSwing+(airborne?-.12:0),10,dt);
+ arms[1].rotation.x=THREE.MathUtils.damp(arms[1].rotation.x,punch?-.9:-armSwing+(airborne?-.18:0),10,dt);
+ arms[0].rotation.z=THREE.MathUtils.damp(arms[0].rotation.z,locomotionBlend*.045,9,dt);
+ arms[1].rotation.z=THREE.MathUtils.damp(arms[1].rotation.z,punch?-.28:-locomotionBlend*.045,9,dt);
+ const leftStep=Math.max(0,cycle),rightStep=Math.max(0,-cycle);
+ legs[0].rotation.x=THREE.MathUtils.damp(legs[0].rotation.x,cycle*.48*locomotionBlend+(airborne?-.18:0)-impact*.10,11,dt);
+ legs[1].rotation.x=THREE.MathUtils.damp(legs[1].rotation.x,-cycle*.48*locomotionBlend+(airborne?-.18:0)-impact*.10,11,dt);
+ knees[0].rotation.x=THREE.MathUtils.damp(knees[0].rotation.x,(.12+leftStep*.62)*locomotionBlend+(airborne?.18:0),12,dt);
+ knees[1].rotation.x=THREE.MathUtils.damp(knees[1].rotation.x,(.12+rightStep*.62)*locomotionBlend+(airborne?.18:0),12,dt);
  player.rotation.z=THREE.MathUtils.damp(player.rotation.z,-THREE.MathUtils.clamp(velocity.x*.035,-.16,.16),7,dt);
 }
-
 function update(dt:number){
  if(!started||paused)return;
  dt=Math.min(dt,.033);
@@ -476,7 +403,6 @@ function update(dt:number){
  if(attackTime<=0){if(!grounded)setAction(vertical>0?'JUMP':'FALL');else if(landTime>0)setAction('LAND');else if(crouch)setAction(speed>.12?'CROUCH WALK':'CROUCH');else setAction(speed>.12?(maxSpeed>4?'RUN':'WALK'):'IDLE')}
  if(speed>.12){const face=Math.atan2(-velocity.x,-velocity.z);player.rotation.y += Math.atan2(Math.sin(face-player.rotation.y),Math.cos(face-player.rotation.y))*(1-Math.exp(-12*dt))}
  animateCharacter(dt,speed);
- updateExternalCharacter(dt);
  // Smooth follow camera, obstruction-aware distance.
  const desiredYaw=yaw;lookTarget.set(player.position.x,player.position.y+(crouch?1.05:1.48),player.position.z);
  desiredCam.set(player.position.x+Math.sin(desiredYaw)*cameraDistance*Math.cos(pitch),player.position.y+cameraHeight+Math.sin(-pitch)*cameraDistance,player.position.z+Math.cos(desiredYaw)*cameraDistance*Math.cos(pitch));

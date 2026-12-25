@@ -1,6 +1,6 @@
 # FIELD STUDY — Cel-shaded arena
 
-A browser-playable third-person movement and combat prototype built with Three.js, TypeScript, Vite, and WebGL2. The arena and fallback character geometry are generated procedurally. The player now attempts to load a rigged GLB character from Hugging Face, with the procedural character retained as a fallback.
+A browser-playable third-person movement and combat prototype built with Three.js, TypeScript, Vite, and WebGL2. The arena and player character are generated procedurally. The player uses one persistent character model with articulated procedural locomotion; no external character asset is swapped in at runtime.
 
 ## Run locally
 - Node.js 20.19+ (or 22.12+)
@@ -21,7 +21,7 @@ Production validation/build: `npm run build`. The output is written to `dist/`.
 - **Mobile:** left virtual stick moves (up = forward, right = right); drag on the right side to look; buttons provide jump, punch, and crouch.
 
 ## Architecture
-- `src/main.ts`: renderer, stylized environment, GLB character loading/cel shading, procedural fallback, camera, movement, combat state machine, HUD, and lifecycle.
+- `src/main.ts`: renderer, stylized environment, persistent procedural character, articulated locomotion, camera, movement, combat state machine, HUD, and lifecycle.
 - `src/style.css`: responsive presentation and HUD.
 - `index.html`: application shell.
 - `vite.config.ts`: relative-path static build configuration.
@@ -30,7 +30,7 @@ Production validation/build: `npm run build`. The output is written to `dist/`.
 The ground plane is exactly 15.24 m × 15.24 m (50 ft × 50 ft). Player horizontal coordinates are clamped to the interior edge of the boundary.
 
 ## Known prototype limitations
-- The imported player GLB is loaded from Hugging Face at runtime. The repository entry describes it as auto-rigged, but does not document a complete locomotion clip set; the game uses any compatible embedded idle clip and a basic bone-name-driven procedural fallback for movement. Runtime appearance, facing direction, and animation quality still require in-browser validation.
+- Character animation is procedural and uses the repository's single authored character model. Foot contact and animation feel still require in-browser validation across keyboard and touch controls.
 - The punch target uses simple distance/facing hit detection; it is not a full collision or damage system.
 - Camera collision uses arena bounds rather than full obstacle raycast resolution.
 - The browser pointer-lock API is best supported on desktop; touch devices use on-screen action buttons and keyboard movement where available.
